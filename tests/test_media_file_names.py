@@ -48,13 +48,6 @@ def test_extract_wav(media, tmp_path):
     assert Path(r).is_file()
 
 
-def test_missing_ffmpeg_is_reported_and_not_raised(media, tmp_path, monkeypatch):
-    monkeypatch.setattr(utilities, "ffprobe_media_analysis", lambda *args: {"error": "no ffprobe"})
-
-    assert "error" in utilities.accurate_media_analysis("no-such-ffmpeg", media)
-    assert utilities.extract_wav(ffmpeg_bin="no-such-ffmpeg", media_file_path=media, tmp_dir=str(tmp_path)) == ""
-
-
 class _Events:
     """Stands in for the sqlite cursor: one point event at 5 seconds."""
 

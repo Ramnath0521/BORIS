@@ -530,6 +530,22 @@ def remove_observations(self):
         (cfg.YES, cfg.CANCEL),
     )
     if response == cfg.YES:
+        # ask to close the current observation if it must be removed from the project
+        if self.observationId in selected_observations:
+            self.hide_data_files()
+            if (
+                dialog.MessageDialog(
+                    cfg.programName,
+                    "The current observation will be removed from the projject. Do you want to continue?",
+                    (cfg.YES, cfg.NO),
+                )
+                == cfg.NO
+            ):
+                self.show_data_files()
+                return
+            else:
+                close_observation(self)
+
         for obs_id in selected_observations:
             del self.pj[cfg.OBSERVATIONS][obs_id]
             self.project_changed()
@@ -657,7 +673,7 @@ def observation_total_length(observation: dict) -> dec:
                 first_event = obs_length = min(observation[cfg.EVENTS])[cfg.TW_OBS_FIELD[cfg.IMAGES]["time"]]
                 last_event = obs_length = max(observation[cfg.EVENTS])[cfg.TW_OBS_FIELD[cfg.IMAGES]["time"]]
                 obs_length = last_event - first_event
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.critical("Length of observation from images not available")
                 obs_length = dec(-2)
         else:
@@ -686,7 +702,7 @@ def observation_total_length(observation: dict) -> dec:
                 try:
                     mediaLength = observation[cfg.MEDIA_INFO][cfg.LENGTH][mediaFile]
                     media_total_length[nplayer] += dec(mediaLength)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     logger.critical(f"media length not found for {mediaFile}")
                     mediaLength = -1
                     media_total_length[nplayer] = -1
@@ -700,8 +716,7 @@ def observation_total_length(observation: dict) -> dec:
         media_max_total_length = max([media_total_length[x] for x in media_total_length])
 
         if observation[cfg.EVENTS]:
-            if max(observation[cfg.EVENTS])[cfg.EVENT_TIME_FIELD_IDX] > media_max_total_length:
-                media_max_total_length = max(observation[cfg.EVENTS])[cfg.EVENT_TIME_FIELD_IDX]
+            media_max_total_length = max(media_max_total_length, max(observation[cfg.EVENTS])[cfg.EVENT_TIME_FIELD_IDX])
 
         return media_max_total_length
 
@@ -734,7 +749,7 @@ def media_duration(observations: dict, selected_observations: list) -> tuple[dec
             try:
                 media_duration = observations[obs_id][cfg.MEDIA_INFO][cfg.LENGTH][media_file]
                 total_media_duration += dec(media_duration)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.critical(f"media length not found for {media_file}")
                 return None, None
         total_media_duration_all_obs += total_media_duration
@@ -791,7 +806,7 @@ def observation_length(pj: dict, selected_observations: list) -> tuple:
 
                 max_obs_length = max_length
                 selectedObsTotalMediaLength = maxTime
-            except Exception:
+            except Exception:  # noqa: BLE001
                 max_obs_length = dec(-1)
                 selectedObsTotalMediaLength = dec(-1)
 
@@ -941,7 +956,7 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
         try:
             observationWindow.mediaDurations = self.pj[cfg.OBSERVATIONS][obsId][cfg.MEDIA_INFO][cfg.LENGTH]
             observationWindow.mediaFPS = self.pj[cfg.OBSERVATIONS][obsId][cfg.MEDIA_INFO][cfg.FPS]
-        except Exception:
+        except Exception:  # noqa: BLE001
             observationWindow.mediaDurations = {}
             observationWindow.mediaFPS = {}
 
@@ -950,7 +965,7 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
                 observationWindow.mediaHasVideo = self.pj[cfg.OBSERVATIONS][obsId][cfg.MEDIA_INFO][cfg.HAS_VIDEO]
             if cfg.HAS_AUDIO in self.pj[cfg.OBSERVATIONS][obsId][cfg.MEDIA_INFO]:
                 observationWindow.mediaHasAudio = self.pj[cfg.OBSERVATIONS][obsId][cfg.MEDIA_INFO][cfg.HAS_AUDIO]
-        except Exception:
+        except Exception:  # noqa: BLE001
             logger.info("No Video/Audio information")
 
         # offset
@@ -981,7 +996,7 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
                             cfg.PLAYER_OFFSET_IDX,
                             QTableWidgetItem(str(self.pj[cfg.OBSERVATIONS][obsId][cfg.MEDIA_INFO]["offset"][player])),
                         )
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         observationWindow.twVideo1.setItem(
                             observationWindow.twVideo1.rowCount() - 1,
                             cfg.PLAYER_OFFSET_IDX,
@@ -1032,7 +1047,7 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
                             cfg.MEDIA_FPS_IDX,
                             item,
                         )
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         pass
 
                     # has_video has_audio
@@ -1052,7 +1067,7 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
                             cfg.HAS_AUDIO_IDX,
                             item,
                         )
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         pass
 
             observationWindow.cbCloseCurrentBehaviorsBetweenVideo.setEnabled(observationWindow.twVideo1.rowCount() > 0)
@@ -1078,56 +1093,51 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
             observationWindow.sb_image_display_duration.setValue(self.pj[cfg.OBSERVATIONS][obsId].get(cfg.IMAGE_DISPLAY_DURATION, 1))
 
             # plot data
-            if cfg.PLOT_DATA in self.pj[cfg.OBSERVATIONS][obsId]:
-                if self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA]:
-                    observationWindow.tw_data_files.setRowCount(0)
-                    for idx2 in util.sorted_keys(self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA]):
-                        observationWindow.tw_data_files.setRowCount(observationWindow.tw_data_files.rowCount() + 1)
-                        for idx3 in cfg.DATA_PLOT_FIELDS:
-                            if idx3 == cfg.PLOT_DATA_PLOTCOLOR_IDX:
-                                combobox = QComboBox()
-                                combobox.addItems(cfg.DATA_PLOT_STYLES)
-                                combobox.setCurrentIndex(
-                                    cfg.DATA_PLOT_STYLES.index(
-                                        self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]]
-                                    )
+            if cfg.PLOT_DATA in self.pj[cfg.OBSERVATIONS][obsId] and self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA]:
+                observationWindow.tw_data_files.setRowCount(0)
+                for idx2 in util.sorted_keys(self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA]):
+                    observationWindow.tw_data_files.setRowCount(observationWindow.tw_data_files.rowCount() + 1)
+                    for idx3 in cfg.DATA_PLOT_FIELDS:
+                        if idx3 == cfg.PLOT_DATA_PLOTCOLOR_IDX:
+                            combobox = QComboBox()
+                            combobox.addItems(cfg.DATA_PLOT_STYLES)
+                            combobox.setCurrentIndex(
+                                cfg.DATA_PLOT_STYLES.index(
+                                    self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]]
                                 )
+                            )
 
-                                observationWindow.tw_data_files.setCellWidget(
-                                    observationWindow.tw_data_files.rowCount() - 1,
-                                    cfg.PLOT_DATA_PLOTCOLOR_IDX,
-                                    combobox,
-                                )
-                            elif idx3 == cfg.PLOT_DATA_SUBSTRACT1STVALUE_IDX:
-                                combobox2 = QComboBox()
-                                combobox2.addItems(["False", "True"])
-                                combobox2.setCurrentIndex(
-                                    ["False", "True"].index(
-                                        self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]]
-                                    )
-                                )
+                            observationWindow.tw_data_files.setCellWidget(
+                                observationWindow.tw_data_files.rowCount() - 1,
+                                cfg.PLOT_DATA_PLOTCOLOR_IDX,
+                                combobox,
+                            )
+                        elif idx3 == cfg.PLOT_DATA_SUBSTRACT1STVALUE_IDX:
+                            combobox2 = QComboBox()
+                            combobox2.addItems(["False", "True"])
+                            combobox2.setCurrentIndex(
+                                ["False", "True"].index(self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]])
+                            )
 
-                                observationWindow.tw_data_files.setCellWidget(
-                                    observationWindow.tw_data_files.rowCount() - 1,
-                                    cfg.PLOT_DATA_SUBSTRACT1STVALUE_IDX,
-                                    combobox2,
-                                )
-                            elif idx3 == cfg.PLOT_DATA_CONVERTERS_IDX:
-                                # convert dict to str
-                                observationWindow.tw_data_files.setItem(
-                                    observationWindow.tw_data_files.rowCount() - 1,
-                                    idx3,
-                                    QTableWidgetItem(
-                                        str(self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]])
-                                    ),
-                                )
+                            observationWindow.tw_data_files.setCellWidget(
+                                observationWindow.tw_data_files.rowCount() - 1,
+                                cfg.PLOT_DATA_SUBSTRACT1STVALUE_IDX,
+                                combobox2,
+                            )
+                        elif idx3 == cfg.PLOT_DATA_CONVERTERS_IDX:
+                            # convert dict to str
+                            observationWindow.tw_data_files.setItem(
+                                observationWindow.tw_data_files.rowCount() - 1,
+                                idx3,
+                                QTableWidgetItem(str(self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]])),
+                            )
 
-                            else:
-                                observationWindow.tw_data_files.setItem(
-                                    observationWindow.tw_data_files.rowCount() - 1,
-                                    idx3,
-                                    QTableWidgetItem(self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]]),
-                                )
+                        else:
+                            observationWindow.tw_data_files.setItem(
+                                observationWindow.tw_data_files.rowCount() - 1,
+                                idx3,
+                                QTableWidgetItem(self.pj[cfg.OBSERVATIONS][obsId][cfg.PLOT_DATA][idx2][cfg.DATA_PLOT_FIELDS[idx3]]),
+                            )
 
         if self.pj[cfg.OBSERVATIONS][obsId]["type"] == cfg.IMAGES:
             observationWindow.rb_images.setChecked(True)
@@ -1340,7 +1350,7 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
             try:
                 self.pj[cfg.OBSERVATIONS][new_obs_id][cfg.MEDIA_INFO][cfg.HAS_VIDEO] = observationWindow.mediaHasVideo
                 self.pj[cfg.OBSERVATIONS][new_obs_id][cfg.MEDIA_INFO][cfg.HAS_AUDIO] = observationWindow.mediaHasAudio
-            except Exception:
+            except Exception:  # noqa: BLE001
                 logger.warning("error with media_info information")
 
             self.pj[cfg.OBSERVATIONS][new_obs_id][cfg.MEDIA_INFO][cfg.MEDIA_INFO_OFFSET] = {}
@@ -1416,22 +1426,11 @@ def check_creation_date(self) -> tuple[int, dict]:
                 media_path = project_functions.full_path(media_file, self.projectFileName)
                 media_info = util.accurate_media_analysis(self.ffmpeg_bin, media_path)
 
-                if cfg.MEDIA_CREATION_TIME not in media_info or media_info[cfg.MEDIA_CREATION_TIME] == cfg.NA:
+                if media_info.get(cfg.MEDIA_CREATION_TIME, cfg.NA) == cfg.NA:
                     not_tagged_media_list.append(media_path)
                 else:
                     creation_time_epoch = int(dt.datetime.strptime(media_info[cfg.MEDIA_CREATION_TIME], "%Y-%m-%d %H:%M:%S").timestamp())
                     media_creation_time[media_path] = creation_time_epoch
-
-    """
-    for row in range(self.twVideo1.rowCount()):
-        if self.twVideo1.item(row, 2).text() not in media_not_found_list:
-            media_info = util.accurate_media_analysis(self.ffmpeg_bin, self.twVideo1.item(row, 2).text())
-            if cfg.MEDIA_CREATION_TIME not in media_info or media_info[cfg.MEDIA_CREATION_TIME] == cfg.NA:
-                not_tagged_media_list.append(self.twVideo1.item(row, 2).text())
-            else:
-                creation_time_epoch = int(dt.datetime.strptime(media_info[cfg.MEDIA_CREATION_TIME], "%Y-%m-%d %H:%M:%S").timestamp())
-                self.media_creation_time[self.twVideo1.item(row, 2).text()] = creation_time_epoch
-    """
 
     if not_tagged_media_list:
         dlg = dialog.Results_dialog()
@@ -2143,10 +2142,12 @@ def initialize_new_media_observation(self) -> bool:
             ].get(n_player, True)
 
         # restore overlays
-        if cfg.OVERLAY in self.pj[cfg.OBSERVATIONS][self.observationId][cfg.MEDIA_INFO]:
-            if n_player in self.pj[cfg.OBSERVATIONS][self.observationId][cfg.MEDIA_INFO][cfg.OVERLAY]:
-                self.overlays[i] = self.dw_player[i].player.create_image_overlay()
-                self.resize_dw(i)
+        if (
+            cfg.OVERLAY in self.pj[cfg.OBSERVATIONS][self.observationId][cfg.MEDIA_INFO]
+            and n_player in self.pj[cfg.OBSERVATIONS][self.observationId][cfg.MEDIA_INFO][cfg.OVERLAY]
+        ):
+            self.overlays[i] = self.dw_player[i].player.create_image_overlay()
+            self.resize_dw(i)
 
     menu_options.update_menu(self)
 
@@ -2278,7 +2279,7 @@ def initialize_new_media_observation(self) -> bool:
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["variable_name"],
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["columns"],
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["substract_first_value"],
-                    self.pj[cfg.CONVERTERS] if cfg.CONVERTERS in self.pj else {},
+                    self.pj.get(cfg.CONVERTERS, {}),
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["converters"],
                     log_level=logging.getLogger().getEffectiveLevel(),
                 )
@@ -2334,7 +2335,7 @@ def initialize_new_media_observation(self) -> bool:
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["variable_name"],
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["columns"],
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["substract_first_value"],
-                    self.pj[cfg.CONVERTERS] if cfg.CONVERTERS in self.pj else {},
+                    self.pj.get(cfg.CONVERTERS, {}),
                     self.pj[cfg.OBSERVATIONS][self.observationId][cfg.PLOT_DATA][idx]["converters"],
                     log_level=logging.getLogger().getEffectiveLevel(),
                 )
@@ -2525,12 +2526,7 @@ def initialize_new_images_observation(self):
         for pattern in cfg.IMAGE_EXTENSIONS:
             self.images_list.extend(
                 sorted(
-                    list(
-                        set(
-                            [str(x) for x in Path(full_dir_path).glob(pattern)]
-                            + [str(x) for x in Path(full_dir_path).glob(pattern.upper())]
-                        )
-                    )
+                    set([str(x) for x in Path(full_dir_path).glob(pattern)] + [str(x) for x in Path(full_dir_path).glob(pattern.upper())])
                 )
             )
 
